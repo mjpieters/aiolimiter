@@ -4,12 +4,11 @@
 
 import asyncio
 from collections.abc import Callable, Collection, Coroutine
-from typing import Any, TypeVar
+from typing import Any, Self, TypeVar
 from unittest import mock
 
 import pytest
 from dunamai import Version
-from typing_extensions import Self
 
 from aiolimiter import AsyncLimiter
 

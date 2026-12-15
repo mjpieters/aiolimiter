@@ -17,29 +17,18 @@
 # serve to show the default.
 from __future__ import annotations
 
-import sys
-from datetime import datetime, timezone
+import tomllib
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
 from dunamai import Version
 
-if sys.version_info < (3, 11):
 
-    def _read_project_config(path: Path) -> dict[str, Any]:
-        import toml
-
-        with path.open() as f:
-            return toml.load(f)["project"]
-
-else:
-
-    def _read_project_config(path: Path) -> dict[str, Any]:
-        import tomllib
-
-        with path.open("rb") as f:
-            return tomllib.load(f)["project"]
+def _read_project_config(path: Path) -> dict[str, Any]:
+    with path.open("rb") as f:
+        return tomllib.load(f)["project"]
 
 
 _docs_path = Path(__file__).resolve().parent
@@ -84,7 +73,7 @@ master_doc = "index"
 
 # General information about the project.
 project = _name
-copyright = f"2019-{datetime.now(tz=timezone.utc).year}, {_authors}"
+copyright = f"2019-{datetime.now(tz=UTC).year}, {_authors}"
 
 # The version info for the project you're documenting, acts as replacement for
 # |version| and |release|, also used in various other places throughout the

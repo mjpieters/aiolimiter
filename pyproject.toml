@@ -1,7 +1,7 @@
 [project]
 name = "aiolimiter"
 description = "asyncio rate limiter, a leaky bucket implementation"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 
 authors = [
     {name = "Martijn Pieters", email = "mj@zopatista.com"}
@@ -83,7 +83,7 @@ build-backend = "hatchling.build"
 source = "uv-dynamic-versioning"
 
 [tool.pyright]
-pythonVersion = "3.10"
+pythonVersion = "3.11"
 include = ["src", "tests"]
 strict = ["src", "tests"]
 
