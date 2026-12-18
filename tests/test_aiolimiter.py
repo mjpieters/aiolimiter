@@ -200,6 +200,59 @@ async def test_task_cancelled() -> None:
         assert not pending
 
 
+async def test_cancelled_waiters_do_not_accumulate_behind_live_waiters() -> None:
+    limiter = AsyncLimiter(2, 2)
+    with MockLoopTime() as mocked_time:
+        await limiter.acquire(2)
+        live = asyncio.create_task(limiter.acquire(1))
+
+        batch_size = 32
+        for _ in range(4):
+            cancelled = [
+                asyncio.create_task(limiter.acquire(2)) for _ in range(batch_size)
+            ]
+            await wait_for_n_done([live, *cancelled], 0)
+            for task in cancelled:
+                task.cancel()
+            await asyncio.gather(*cancelled, return_exceptions=True)
+
+        # The higher-priority live waiter must not keep cancelled futures
+        # in the heap indefinitely.
+        heap_size = len(limiter._waiters)  # pyright: ignore[reportPrivateUsage]
+        assert heap_size < batch_size + 1
+        assert not live.done()
+        mocked_time.current_time = 1
+        assert not await wait_for_n_done([live], 1)
+
+
+async def test_large_waiter_heap_defers_compaction_until_half_cancelled() -> None:
+    limiter = AsyncLimiter(2, 2)
+    with MockLoopTime() as mocked_time:
+        await limiter.acquire(2)
+        first = asyncio.create_task(limiter.acquire(1))
+        other_waiters = [asyncio.create_task(limiter.acquire(2)) for _ in range(127)]
+        try:
+            await wait_for_n_done([first, *other_waiters], 0)
+
+            # More than the minimum batch size, but less than half the heap.
+            for waiter in other_waiters[:40]:
+                waiter.cancel()
+            await asyncio.gather(*other_waiters[:40], return_exceptions=True)
+            assert len(limiter._waiters) == 128  # pyright: ignore[reportPrivateUsage]
+
+            for waiter in other_waiters[40:64]:
+                waiter.cancel()
+            await asyncio.gather(*other_waiters[40:64], return_exceptions=True)
+            assert len(limiter._waiters) == 64  # pyright: ignore[reportPrivateUsage]
+
+            mocked_time.current_time = 1
+            assert not await wait_for_n_done([first], 1)
+        finally:
+            for waiter in [first, *other_waiters]:
+                waiter.cancel()
+            await asyncio.gather(first, *other_waiters, return_exceptions=True)
+
+
 def test_multiple_loops() -> None:
     limiter = AsyncLimiter(1, 1)
 

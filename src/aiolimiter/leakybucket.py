@@ -10,9 +10,12 @@ import sys
 import warnings
 from contextlib import AbstractAsyncContextManager
 from functools import partial
-from heapq import heappop, heappush
+from heapq import heapify, heappop, heappush
 from itertools import count
 from types import TracebackType
+
+# Batch small cancellation bursts before rebuilding the waiter heap.
+_MIN_CANCELLATIONS_BEFORE_COMPACTION = 32
 
 LIMITER_REUSED_ACROSS_LOOPS_WARNING = (
     "This AsyncLimiter instance is being re-used across loops. Please create "
@@ -57,6 +60,7 @@ class AsyncLimiter(AbstractAsyncContextManager[None]):
     """
 
     __slots__ = (
+        "_cancellations_since_compaction",
         "_event_loop",
         "_last_check",
         "_level",
@@ -82,6 +86,7 @@ class AsyncLimiter(AbstractAsyncContextManager[None]):
         self._waker_handle: asyncio.TimerHandle | None = None
         # min-heap with (amount requested, order, future) for waiting tasks
         self._waiters: list[tuple[float, int, asyncio.Future[None]]] = []
+        self._cancellations_since_compaction = 0
         # counter used to order waiting tasks
         self._next_count = partial(next, count())
 
@@ -151,7 +156,21 @@ class AsyncLimiter(AbstractAsyncContextManager[None]):
             fut.add_done_callback(partial(loop.call_soon, self._wake_next))
             heappush(self._waiters, (amount, self._next_count(), fut))
             self._wake_next()
-            await fut
+            try:
+                await fut
+            except asyncio.CancelledError:
+                # Cancelled futures may stay behind a smaller live request.
+                # Rebuild only after enough cancellations to amortize the scan.
+                self._cancellations_since_compaction += 1
+                if self._cancellations_since_compaction >= max(
+                    _MIN_CANCELLATIONS_BEFORE_COMPACTION, len(self._waiters) // 2
+                ):
+                    self._waiters = [
+                        entry for entry in self._waiters if not entry[-1].done()
+                    ]
+                    heapify(self._waiters)
+                    self._cancellations_since_compaction = 0
+                raise
 
         self._level += amount
         # reset the waker to account for the new, lower level.
