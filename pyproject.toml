@@ -51,7 +51,7 @@ docs = [
     "sphinx-autobuild>=2024.10.3",
     "sphinx-autodoc-typehints>=2.3.0",
     "sphinx>=7.4.0",
-    "sphinxcontrib-spelling~=8.0",
+    "sphinxcontrib-spelling~=9.1",
     "toml>=0.10.2 ; python_full_version < '3.11'",
 ]
 
