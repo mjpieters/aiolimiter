@@ -157,6 +157,23 @@ async def test_acquire_wait_time() -> None:
         assert not pending
 
 
+async def test_reuse_timer_for_later_waiters() -> None:
+    limiter = AsyncLimiter(3, 3)
+    with MockLoopTime() as clock:
+        await limiter.acquire(3)
+        loop = asyncio.get_running_loop()
+        with mock.patch.object(loop, "call_at", wraps=loop.call_at) as call_at:
+            tasks = [asyncio.create_task(limiter.acquire(n)) for n in (2, 2, 3, 1)]
+            await asyncio.sleep(0)
+            deadlines = [call.args[0] for call in call_at.call_args_list]
+
+        for step, index in ((1, 3), (3, 0), (5, 1), (8, 2)):
+            clock.current_time = step
+            await wait_for_n_done([tasks[index]], 1)
+
+        assert deadlines == [2, 1]
+
+
 async def test_decreasing_acquire() -> None:
     limiter = AsyncLimiter(3, 3)
     with MockLoopTime() as mocked_time:
