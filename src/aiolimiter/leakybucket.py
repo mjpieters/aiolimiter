@@ -150,7 +150,9 @@ class AsyncLimiter(AbstractAsyncContextManager[None]):
             fut = loop.create_future()
             fut.add_done_callback(partial(loop.call_soon, self._wake_next))
             heappush(self._waiters, (amount, self._next_count(), fut))
-            self._wake_next()
+            # A new waiter behind the heap head cannot change its deadline.
+            if self._waker_handle is None or self._waiters[0][-1] is fut:
+                self._wake_next()
             await fut
 
         self._level += amount
